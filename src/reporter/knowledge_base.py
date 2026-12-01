@@ -1,0 +1,48 @@
+import json
+from pathlib import Path
+from datetime import datetime
+
+
+class KnowledgeBase:
+    def __init__(self, path="output/knowledge.json"):
+        self.path = Path(path)
+        self.data = self._load()
+
+    def _load(self):
+        if self.path.exists():
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        return {"samples": [], "opcode_guesses": {}, "key_hits": []}
+
+    def add_sample(self, fingerprint: dict, detection: dict,
+                   regions: dict, notes: str = ""):
+        self.data["samples"].append({
+            "ts": datetime.now().isoformat(),
+            "sha256": fingerprint.get("sha256"),
+            "size": fingerprint.get("size"),
+            "entropy": fingerprint.get("entropy"),
+            "magic": fingerprint.get("magic"),
+            "detection": detection,
+            "region_summary": regions.get("summary", {}),
+            "notes": notes,
+        })
+        self._save()
+
+    def record_opcode(self, op_id: str, guess: str):
+        self.data["opcode_guesses"][op_id] = guess
+        self._save()
+
+    def record_key(self, blob_sha: str, key_hex: str, verified: bool):
+        self.data["key_hits"].append({
+            "blob": blob_sha,
+            "key": key_hex,
+            "verified": verified,
+        })
+        self._save()
+
+    def _save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.data, indent=2),
+                             encoding="utf-8")
+
+    def suggest_for_opcode(self, op_id: str):
+        return self.data["opcode_guesses"].get(op_id)
