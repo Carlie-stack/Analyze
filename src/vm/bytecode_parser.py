@@ -1,7 +1,15 @@
-import struct
-
 class LuaBytecodeParser:
     HEADER_MAGIC = b"\x1bLua"
+
+    LUA51_OPCODES = [
+        "MOVE", "LOADK", "LOADBOOL", "LOADNIL", "GETUPVAL",
+        "GETGLOBAL", "GETTABLE", "SETGLOBAL", "SETUPVAL", "SETTABLE",
+        "NEWTABLE", "SELF", "ADD", "SUB", "MUL", "DIV",
+        "MOD", "POW", "UNM", "NOT", "LEN", "CONCAT",
+        "JMP", "EQ", "LT", "LE", "TEST", "TESTSET",
+        "CALL", "TAILCALL", "RETURN", "FORLOOP", "FORPREP",
+        "TFORLOOP", "SETLIST", "CLOSE", "CLOSURE", "VARARG",
+    ]
 
     def __init__(self, data: bytes):
         self.data = data
@@ -11,6 +19,8 @@ class LuaBytecodeParser:
         if not self.data.startswith(self.HEADER_MAGIC):
             return {"error": "not a Lua bytecode"}
         self.pos = 4
+        if self.pos >= len(self.data):
+            return {"error": "truncated header"}
         version = self.data[self.pos]; self.pos += 1
         fmt = self.data[self.pos]; self.pos += 1
         endian = "little" if self.data[self.pos] == 1 else "big"
@@ -31,11 +41,17 @@ class LuaBytecodeParser:
             "integral": bool(is_integral),
         }
 
-    def parse_strings(self) -> list:
-        count = self._read_size_t()
+    def parse_strings(self, limit=200) -> list:
+        try:
+            count = self._read_size_t()
+        except IndexError:
+            return []
         strings = []
-        for _ in range(count):
-            length = self._read_size_t()
+        for _ in range(min(count, limit)):
+            try:
+                length = self._read_size_t()
+            except IndexError:
+                break
             if length == 0:
                 strings.append(None)
                 continue
@@ -44,9 +60,25 @@ class LuaBytecodeParser:
             strings.append(raw.decode("latin-1", errors="replace"))
         return strings
 
+    def read_instructions(self, limit=10000) -> list:
+        if self.pos >= len(self.data):
+            return []
+        try:
+            count = self._read_size_t()
+        except IndexError:
+            return []
+        instrs = []
+        for _ in range(min(count, limit)):
+            if self.pos + 4 > len(self.data):
+                break
+            val = int.from_bytes(self.data[self.pos:self.pos + 4], "little")
+            self.pos += 4
+            instrs.append(val)
+        return instrs
+
     def _read_size_t(self) -> int:
-        val = 0
-        for i in range(4):
-            b = self.data[self.pos]; self.pos += 1
-            val |= b << (8 * i)
+        if self.pos + 4 > len(self.data):
+            raise IndexError
+        val = int.from_bytes(self.data[self.pos:self.pos + 4], "little")
+        self.pos += 4
         return val
