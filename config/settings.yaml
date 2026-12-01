@@ -11,6 +11,7 @@ paths:
   rebuilt: "output/rebuilt"
   reports: "output/reports"
   knowledge: "output/knowledge.json"
+  vm_reports: "output/vm"
 
 extractor:
   min_string_length: 8
