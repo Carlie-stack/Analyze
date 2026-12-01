@@ -12,4 +12,17 @@ if [ ! -f "$FILE" ]; then
   exit 1
 fi
 
+echo "=== DETECT ==="
+python src/cli.py detect "$FILE"
+
+echo ""
+echo "=== EXTRACT ==="
+python src/cli.py extract "$FILE"
+
+echo ""
+echo "=== ANALYZE ==="
 python src/cli.py analyze "$FILE"
+
+echo ""
+echo "=== EXTRACT BLOBS (Base85 decode) ==="
+python scripts/extract_blobs.py "$FILE" || true
