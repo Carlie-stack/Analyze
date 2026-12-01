@@ -16,6 +16,7 @@ from tracer.vm_tracer import VMTracer
 from tracer.context_tracer import ContextTracer
 from reporter.report_generator import ReportGenerator
 from reporter.knowledge_base import KnowledgeBase
+from vm.vm_summary import VMSummary
 
 
 def cmd_detect(args):
@@ -34,43 +35,36 @@ def cmd_extract(args):
     if not path.exists():
         print(f"File not found: {path}")
         return
-
     extractor = StringExtractor()
     blobs = extractor.extract_from_file(str(path))
     print(f"String blobs: {len(blobs)}")
-
     locator = DispatcherLocator()
     dispatches = locator.locate_in_file(str(path))
     print(f"Dispatch/loop/call markers: {len(dispatches)}")
-
     mapper = HelperMapper()
     helpers = mapper.map_from_file(str(path))
     print(f"Helper functions: {len(helpers)}")
-
     src = path.read_bytes().decode("latin-1", errors="replace")
     hunter = KeyHunter()
     keys = hunter.find_candidates(src)
     print(f"XOR key candidates: {len(keys)}")
-
     dec = XORDecryptor()
-    decrypt_previews = []
+    previews = []
     for i, blob in enumerate(blobs[:10]):
-        raw = blob["raw_bytes"]
-        candidates = dec.brute_single_byte(raw, top_n=3)
-        decrypt_previews.append({
+        candidates = dec.brute_single_byte(blob["raw_bytes"], top_n=3)
+        previews.append({
             "blob_index": i,
             "length": blob["length"],
             "candidates": candidates,
         })
-    print(f"Decrypt previews (first 10 blobs): {len(decrypt_previews)}")
-
+    print(f"Decrypt previews (first 10 blobs): {len(previews)}")
     report = {
         "file": str(path),
         "blobs": [{"start": b["start"], "length": b["length"]} for b in blobs],
         "markers": dispatches,
         "helpers": helpers,
         "key_candidates": keys[:32],
-        "decrypt_previews": decrypt_previews,
+        "decrypt_previews": previews,
     }
     saved = ReportGenerator().save_json("extract", report)
     print(f"Report saved: {saved}")
@@ -101,49 +95,69 @@ def cmd_analyze(args):
     if not path.exists():
         print(f"File not found: {path}")
         return
-
     fp = FileFingerprint().analyze(str(path))
-    print(f"[1/7] Fingerprint: {fp['magic']} | entropy={fp['entropy']} | {fp['size']}B")
-
+    print(f"[1/8] Fingerprint: {fp['magic']} | entropy={fp['entropy']} | {fp['size']}B")
     src = path.read_bytes().decode("latin-1", errors="replace")
-
     detector = MoonVeilDetector()
     versions = detector.signatures.get("moonveil", {}).get("versions", {})
     det = ScoredDetector(versions).score(src)
-    print(f"[2/7] Detection: {det['best_match']} ({det['confidence']})")
-
+    print(f"[2/8] Detection: {det['best_match']} ({det['confidence']})")
     regions = RegionMapper().map(src)
-    print(f"[3/7] Regions: {regions['summary']}")
-
-    print(f"[4/7] Priority targets: {len(regions['priority_targets'])}")
+    print(f"[3/8] Regions: {regions['summary']}")
+    print(f"[4/8] Priority targets: {len(regions['priority_targets'])}")
     for t in regions["priority_targets"][:3]:
         print(f"       offset={t['start']} len={t['length']} ({t['reason']})")
-
-    dec = VerifiedDecryptor()
-    dec_results = []
-    for t in regions["priority_targets"][:3]:
+    from decoder.encoding_detector import EncodingDetector
+    from decoder.base_decoder import BaseDecoder
+    enc_detector = EncodingDetector()
+    decoder = BaseDecoder()
+    decoded_results = []
+    for i, t in enumerate(regions["priority_targets"][:5]):
         blob = src[t["start"]:t["end"]].encode("latin-1", errors="replace")
-        for cand in XORDecryptor().brute_single_byte(blob, top_n=3):
-            key_byte = int(cand["key"], 16)
-            plain = XORDecryptor.decrypt_with(blob, bytes([key_byte]))
-            v = dec.verify(plain)
-            if v["looks_like_lua"]:
-                dec_results.append({"key": cand["key"], **v})
-    print(f"[5/7] Verified decrypt candidates: {len(dec_results)}")
-
+        enc = enc_detector.detect(blob)
+        print(f"[5/8] Blob {i}: encoding={enc['encoding']} "
+              f"(conf={enc['confidence']}, len={enc['length']})")
+        dec = decoder.decode_auto(blob)
+        decoded_results.append({
+            "blob_index": i,
+            "offset": t["start"],
+            "length": t["length"],
+            "encoding": enc,
+            "decoded_size": len(dec["decoded"]) if dec["decoded"] else 0,
+            "decoded_magic": (dec["decoded"][:8].hex()
+                              if dec["decoded"] else None),
+            "error": dec["error"],
+            "preview": (dec["decoded"][:120].decode("latin-1", errors="replace")
+                        if dec["decoded"] else None),
+        })
+    print(f"[6/8] Decoded blobs: {len([r for r in decoded_results if r['decoded_size']])}")
     kb = KnowledgeBase()
     kb.add_sample(fp, det, regions)
-    for r in dec_results:
-        kb.record_key(fp["sha256"], r["key"], True)
-    print(f"[6/7] Knowledge base updated")
-
+    print(f"[7/8] Knowledge base updated")
     ReportGenerator().save_json("analyze", {
         "fingerprint": fp,
         "detection": det,
         "regions": regions,
-        "decrypt": dec_results,
+        "decoded": decoded_results,
     })
-    print(f"[7/7] Report saved")
+    print(f"[8/8] Report saved")
+
+
+def cmd_vm(args):
+    path = Path(args.file)
+    if not path.exists():
+        print(f"File not found: {path}")
+        return
+    data = path.read_bytes()
+    summary = VMSummary().summarize(data)
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    saved = ReportGenerator().save_json("vm", summary)
+    print(f"VM report saved: {saved}")
+    if "header" in summary:
+        sha = FileFingerprint().analyze(str(path))["sha256"]
+        kb = KnowledgeBase()
+        kb.record_vm(sha, summary)
+        print("Knowledge base updated with VM analysis")
 
 
 def cmd_full(args):
@@ -171,6 +185,10 @@ def main():
     p_analyze = sub.add_parser("analyze")
     p_analyze.add_argument("file")
     p_analyze.set_defaults(func=cmd_analyze)
+
+    p_vm = sub.add_parser("vm")
+    p_vm.add_argument("file")
+    p_vm.set_defaults(func=cmd_vm)
 
     p_full = sub.add_parser("full")
     p_full.add_argument("file")
