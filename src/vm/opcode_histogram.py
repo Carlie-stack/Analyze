@@ -1,8 +1,9 @@
 from collections import Counter
 
+
 class OpcodeHistogram:
-    def __init__(self, lua51_opcodes: list):
-        self.opcodes = lua51_opcodes
+    def __init__(self, opcodes: list):
+        self.opcodes = opcodes
 
     def analyze_instructions(self, instructions: list) -> dict:
         freq = Counter()
@@ -13,6 +14,8 @@ class OpcodeHistogram:
             else:
                 freq[f"UNKNOWN_{op}"] += 1
         total = sum(freq.values())
+        if total == 0:
+            return {"total": 0, "distribution": {}}
         return {
             "total": total,
             "distribution": {
