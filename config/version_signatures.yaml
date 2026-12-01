@@ -1,0 +1,15 @@
+moonveil:
+  versions:
+    "2.1.1":
+      header: "This script was generated using MoonVeil 2.1.1"
+      indicators:
+        - "bit32.bxor"
+        - "bit32.band"
+        - "g.L[0x"
+        - "while true do"
+      vm_markers:
+        - "g:O("
+        - "g:M("
+        - "g:N("
+        - "g:n("
+        - "g:m("
