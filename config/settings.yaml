@@ -1,0 +1,37 @@
+sandbox:
+  luau_binary: "luau"
+  timeout_seconds: 10
+  max_output_size: 1048576
+  inject_hook: true
+
+paths:
+  samples: "tests/samples"
+  traces: "output/traces"
+  decrypted: "output/decrypted"
+  rebuilt: "output/rebuilt"
+  reports: "output/reports"
+  knowledge: "output/knowledge.json"
+
+extractor:
+  min_string_length: 8
+  include_single_quote: true
+  include_long_bracket: true
+  read_as_bytes: true
+
+decryptor:
+  default_key_mode: "single_byte"
+  try_all_printable_keys: true
+  max_key_candidates: 16
+
+detector:
+  fallback_indicators:
+    - "bit32.bxor"
+    - "bit32.band"
+    - "g.L[0x"
+    - "while true do"
+  fallback_vm_markers:
+    - "g:O("
+    - "g:M("
+    - "g:N("
+    - "g:n("
+    - "g:m("
