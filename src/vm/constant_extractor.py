@@ -2,11 +2,11 @@ class ConstantExtractor:
     def extract(self, constants: list) -> dict:
         numbers = [c for c in constants if isinstance(c, (int, float))]
         strings = [c for c in constants if isinstance(c, str)]
-        large_int_arrays = self._find_arrays(numbers)
+        opcode_tables = self._find_arrays(numbers)
         return {
-            "numbers": numbers,
-            "strings": strings,
-            "suspected_opcode_tables": large_int_arrays,
+            "numbers": numbers[:100],
+            "strings": strings[:100],
+            "suspected_opcode_tables": opcode_tables[:5],
         }
 
     def _find_arrays(self, nums: list) -> list:
