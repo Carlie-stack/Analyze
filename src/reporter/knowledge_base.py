@@ -2,16 +2,21 @@ import json
 from pathlib import Path
 from datetime import datetime
 
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
 
 class KnowledgeBase:
-    def __init__(self, path="output/knowledge.json"):
+    def __init__(self, path=None):
+        if path is None:
+            path = REPO_ROOT / "output" / "knowledge.json"
         self.path = Path(path)
         self.data = self._load()
 
     def _load(self):
         if self.path.exists():
             return json.loads(self.path.read_text(encoding="utf-8"))
-        return {"samples": [], "opcode_guesses": {}, "key_hits": []}
+        return {"samples": [], "opcode_guesses": {}, "key_hits": [],
+                "vm_analyses": []}
 
     def add_sample(self, fingerprint: dict, detection: dict,
                    regions: dict, notes: str = ""):
@@ -36,6 +41,14 @@ class KnowledgeBase:
             "blob": blob_sha,
             "key": key_hex,
             "verified": verified,
+        })
+        self._save()
+
+    def record_vm(self, sha256: str, vm_summary: dict):
+        self.data.setdefault("vm_analyses", []).append({
+            "sha256": sha256,
+            "ts": datetime.now().isoformat(),
+            "summary": vm_summary,
         })
         self._save()
 
