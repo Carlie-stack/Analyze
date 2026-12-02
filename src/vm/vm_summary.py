@@ -1,22 +1,48 @@
+import yaml
+from pathlib import Path
+
 from .bytecode_parser import LuaBytecodeParser
 from .constant_extractor import ConstantExtractor
 from .opcode_histogram import OpcodeHistogram
 from .dispatcher_finder import DispatcherFinder
 
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
 
 class VMSummary:
+    def __init__(self):
+        cfg_path = REPO_ROOT / "config" / "settings.yaml"
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+        self.vm_cfg = cfg.get("vm", {})
+
     def summarize(self, bytecode: bytes) -> dict:
         parser = LuaBytecodeParser(bytecode)
         header = parser.parse_header()
         if "error" in header:
             return {"error": header["error"], "magic": bytecode[:8].hex()}
+
         strings = parser.parse_strings()
-        instructions = parser.read_instructions()
         constants = ConstantExtractor().extract(strings)
+
+        if not self.vm_cfg.get("assume_lua51_format", False):
+            return {
+                "header": header,
+                "note": "Lua 5.1 opcode mapping disabled by config",
+                "string_constants_sample": strings[:30],
+                "constant_summary": {
+                    "num_strings": len(constants["strings"]),
+                    "num_numbers": len(constants["numbers"]),
+                    "suspected_opcode_tables": constants["suspected_opcode_tables"],
+                },
+                "interpretation": self._interpret(constants, {}),
+            }
+
+        instructions = parser.read_instructions()
         histogram = OpcodeHistogram(
             LuaBytecodeParser.LUA51_OPCODES
         ).analyze_instructions(instructions)
         dispatchers = DispatcherFinder().find(instructions)
+
         return {
             "header": header,
             "instruction_count": len(instructions),
