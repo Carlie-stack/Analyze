@@ -1,30 +1,96 @@
 sandbox:
   enabled: false
   allow_execution: false
+  inject_hook: false
   luau_binary: "luau"
   timeout_seconds: 10
-  inject_hook: false
+  max_output_size: 1048576
+  allow_network: false
+  allow_filesystem_write: false
+  synthetic_fixtures_only: true
 
 paths:
   samples: "tests/samples"
+  traces: "output/traces"
+  decrypted: "output/decrypted"
+  rebuilt: "output/rebuilt"
   reports: "output/reports"
   knowledge: "output/knowledge.json"
   vm_reports: "output/vm"
-  decrypted: "output/decrypted"
+  layers: "output/layers"
+  disassembly: "output/disassembly"
 
 extractor:
   min_string_length: 8
+  include_single_quote: true
+  include_long_bracket: true
   read_as_bytes: true
+  max_blobs: 100
+  max_blob_size: 20000000
+
+encoding:
+  try_base64: true
+  try_base85: true
+  try_base91: true
+  try_hex: true
+  min_confidence: 0.85
+  save_decoded_layers: true
+
+decryptor:
+  default_key_mode: "single_byte"
+  try_all_printable_keys: true
+  max_key_candidates: 16
+  min_printable_ratio: 0.85
+  require_lua_keywords: 3
 
 detector:
+  require_header_match: false
+  min_score_threshold: 5
   fallback_indicators:
     - "bit32.bxor"
     - "bit32.band"
     - "g.L[0x"
+    - "g.L[-0x"
     - "while true do"
+    - "local function m(i,j,k)"
   fallback_vm_markers:
     - "g:O("
     - "g:M("
     - "g:N("
     - "g:n("
     - "g:m("
+
+vm:
+  assume_lua51_format: false
+  opcode_bit_width: null
+  opcode_bit_position: null
+  instruction_width: null
+  min_instruction_candidates: 10
+  require_magic_for_bytecode_parse: true
+  opcode_hypothesis_min_evidence: 3
+
+inspector:
+  entropy_window_size: 1024
+  max_entropy_windows: 500
+  hex_preview_bytes: 256
+  string_min_ascii: 10
+  extract_utf16: true
+  extract_utf8: true
+
+tracer:
+  enabled: false
+  synthetic_only: true
+  max_trace_events: 10000
+
+reporter:
+  save_json: true
+  save_markdown: false
+  include_raw_bytes: false
+  max_preview_chars: 500
+
+safety:
+  read_only: true
+  no_network: true
+  no_code_execution: true
+  no_auto_deobfuscation_execution: true
+  warn_on_binary_strings: true
