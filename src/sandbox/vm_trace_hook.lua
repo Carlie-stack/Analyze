@@ -1,4 +1,4 @@
-herelocal trace = {}
+local trace = {}
 local depth = 0
 
 local function hook(event, line)
