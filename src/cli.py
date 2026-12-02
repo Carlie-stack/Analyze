@@ -35,19 +35,24 @@ def cmd_extract(args):
     if not path.exists():
         print(f"File not found: {path}")
         return
+
     extractor = StringExtractor()
     blobs = extractor.extract_from_file(str(path))
     print(f"String blobs: {len(blobs)}")
+
     locator = DispatcherLocator()
     dispatches = locator.locate_in_file(str(path))
     print(f"Dispatch/loop/call markers: {len(dispatches)}")
+
     mapper = HelperMapper()
     helpers = mapper.map_from_file(str(path))
     print(f"Helper functions: {len(helpers)}")
+
     src = path.read_bytes().decode("latin-1", errors="replace")
     hunter = KeyHunter()
     keys = hunter.find_candidates(src)
     print(f"XOR key candidates: {len(keys)}")
+
     dec = XORDecryptor()
     previews = []
     for i, blob in enumerate(blobs[:10]):
@@ -58,6 +63,7 @@ def cmd_extract(args):
             "candidates": candidates,
         })
     print(f"Decrypt previews (first 10 blobs): {len(previews)}")
+
     report = {
         "file": str(path),
         "blobs": [{"start": b["start"], "length": b["length"]} for b in blobs],
@@ -71,6 +77,16 @@ def cmd_extract(args):
 
 
 def cmd_trace(args):
+    try:
+        from sandbox.luau_harness import LuauHarness
+        LuauHarness()
+    except RuntimeError as e:
+        print(f"Trace skipped: {e}")
+        return
+    except ImportError as e:
+        print(f"Trace skipped: missing dependency ({e})")
+        return
+
     entries = []
     trace_path = Path(args.trace_file)
     if trace_path.exists():
@@ -95,18 +111,24 @@ def cmd_analyze(args):
     if not path.exists():
         print(f"File not found: {path}")
         return
+
     fp = FileFingerprint().analyze(str(path))
     print(f"[1/8] Fingerprint: {fp['magic']} | entropy={fp['entropy']} | {fp['size']}B")
+
     src = path.read_bytes().decode("latin-1", errors="replace")
+
     detector = MoonVeilDetector()
     versions = detector.signatures.get("moonveil", {}).get("versions", {})
     det = ScoredDetector(versions).score(src)
     print(f"[2/8] Detection: {det['best_match']} ({det['confidence']})")
+
     regions = RegionMapper().map(src)
     print(f"[3/8] Regions: {regions['summary']}")
+
     print(f"[4/8] Priority targets: {len(regions['priority_targets'])}")
     for t in regions["priority_targets"][:3]:
         print(f"       offset={t['start']} len={t['length']} ({t['reason']})")
+
     from decoder.encoding_detector import EncodingDetector
     from decoder.base_decoder import BaseDecoder
     enc_detector = EncodingDetector()
@@ -130,10 +152,13 @@ def cmd_analyze(args):
             "preview": (dec["decoded"][:120].decode("latin-1", errors="replace")
                         if dec["decoded"] else None),
         })
+
     print(f"[6/8] Decoded blobs: {len([r for r in decoded_results if r['decoded_size']])}")
+
     kb = KnowledgeBase()
     kb.add_sample(fp, det, regions)
     print(f"[7/8] Knowledge base updated")
+
     ReportGenerator().save_json("analyze", {
         "fingerprint": fp,
         "detection": det,
@@ -148,11 +173,13 @@ def cmd_vm(args):
     if not path.exists():
         print(f"File not found: {path}")
         return
+
     data = path.read_bytes()
     summary = VMSummary().summarize(data)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     saved = ReportGenerator().save_json("vm", summary)
     print(f"VM report saved: {saved}")
+
     if "header" in summary:
         sha = FileFingerprint().analyze(str(path))["sha256"]
         kb = KnowledgeBase()
