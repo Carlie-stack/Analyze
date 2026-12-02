@@ -16,9 +16,10 @@ from tracer.context_tracer import ContextTracer
 from reporter.report_generator import ReportGenerator
 from reporter.knowledge_base import KnowledgeBase
 from vm.vm_summary import VMSummary
+
 from inspector.entropy_map import EntropyMap
 from inspector.string_indexer import StringIndexer
-
+from inspector.hex_viewer import HexViewer
 
 def cmd_detect(args):
     detector = MoonVeilDetector()
@@ -117,23 +118,26 @@ def cmd_analyze(args):
     src = raw_data.decode("latin-1", errors="replace")
 
     fp = FileFingerprint().analyze(str(path))
-    print(f"[1/9] Fingerprint: {fp['magic']} | entropy={fp['entropy']} | {fp['size']}B")
+    print(f"[1/10] Fingerprint: {fp['magic']} | entropy={fp['entropy']} | {fp['size']}B")
 
     detector = MoonVeilDetector()
     versions = detector.signatures.get("moonveil", {}).get("versions", {})
     det = ScoredDetector(versions).score(src)
-    print(f"[2/9] Detection: {det['best_match']} ({det['confidence']})")
+    print(f"[2/10] Detection: {det['best_match']} ({det['confidence']})")
 
     ent_map = EntropyMap().analyze(raw_data)
-    print(f"[3/9] Entropy Map: avg={ent_map['average_entropy']} "
+    print(f"[3/10] Entropy Map: avg={ent_map['average_entropy']} "
           f"| high_blocks={len(ent_map['high_entropy_blocks'])}")
 
     regions = RegionMapper().map(src)
-    print(f"[4/9] Regions: {regions['summary']}")
+    print(f"[4/10] Regions: {regions['summary']}")
 
     idx = StringIndexer().extract(raw_data)
-    print(f"[5/9] String Indexer: ascii={idx['total_ascii_strings']} "
+    print(f"[5/10] String Indexer: ascii={idx['total_ascii_strings']} "
           f"| base85_candidates={idx['total_base85_candidates']}")
+
+    hex_preview = HexViewer().view(raw_data, offset=0, length=64)
+    print(f"[6/10] Hex Preview (Top 64 bytes):\n{hex_preview}")
 
     from decoder.encoding_detector import EncodingDetector
     from decoder.base_decoder import BaseDecoder
@@ -159,11 +163,11 @@ def cmd_analyze(args):
                         if dec["decoded"] else None),
         })
         
-    print(f"[6/9] Base85 Decodes tested: {len(decoded_results)}")
+    print(f"[7/10] Base85 Decodes tested: {len(decoded_results)}")
 
     kb = KnowledgeBase()
-    kb.add_sample(fp, det, regions)
-    print(f"[7/9] Knowledge base updated")
+    kb.add_sample(fp, det, regions, entropy_info=ent_map, string_info=idx)
+    print(f"[8/10] Knowledge base updated")
 
     report = {
         "fingerprint": fp,
@@ -172,12 +176,13 @@ def cmd_analyze(args):
         "regions": regions,
         "string_index": idx,
         "decoded_results": decoded_results,
+        "hex_preview": hex_preview,
     }
     
     saved = ReportGenerator().save_json("analyze", report)
-    print(f"[8/9] Report saved: {saved}")
+    print(f"[9/10] Report saved: {saved}")
     
-    print(f"[9/9] Done.")
+    print(f"[10/10] Done.")
 
 
 def cmd_vm(args):
@@ -238,5 +243,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()__":
     main()
