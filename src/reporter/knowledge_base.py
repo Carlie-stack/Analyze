@@ -15,12 +15,17 @@ class KnowledgeBase:
     def _load(self):
         if self.path.exists():
             return json.loads(self.path.read_text(encoding="utf-8"))
-        return {"samples": [], "opcode_guesses": {}, "key_hits": [],
-                "vm_analyses": []}
+        return {
+            "samples": [],
+            "opcode_guesses": {},
+            "key_hits": [],
+            "vm_analyses": []
+        }
 
     def add_sample(self, fingerprint: dict, detection: dict,
-                   regions: dict, notes: str = ""):
-        self.data["samples"].append({
+                   regions: dict, notes: str = "", 
+                   entropy_info: dict = None, string_info: dict = None):
+        sample_data = {
             "ts": datetime.now().isoformat(),
             "sha256": fingerprint.get("sha256"),
             "size": fingerprint.get("size"),
@@ -29,7 +34,21 @@ class KnowledgeBase:
             "detection": detection,
             "region_summary": regions.get("summary", {}),
             "notes": notes,
-        })
+        }
+        
+        if entropy_info:
+            sample_data["entropy_map"] = {
+                "average": entropy_info.get("average_entropy"),
+                "high_blocks_count": len(entropy_info.get("high_entropy_blocks", []))
+            }
+        
+        if string_info:
+            sample_data["string_index"] = {
+                "ascii_count": string_info.get("total_ascii_strings"),
+                "base85_candidates": string_info.get("total_base85_candidates")
+            }
+            
+        self.data["samples"].append(sample_data)
         self._save()
 
     def record_opcode(self, op_id: str, guess: str):
