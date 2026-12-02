@@ -11,12 +11,13 @@ from extractor.helper_mapper import HelperMapper
 from mapper.region_mapper import RegionMapper
 from decryptor.key_hunter import KeyHunter
 from decryptor.xor_decryptor import XORDecryptor
-from decryptor.verified_decryptor import VerifiedDecryptor
 from tracer.vm_tracer import VMTracer
 from tracer.context_tracer import ContextTracer
 from reporter.report_generator import ReportGenerator
 from reporter.knowledge_base import KnowledgeBase
 from vm.vm_summary import VMSummary
+from inspector.entropy_map import EntropyMap
+from inspector.string_indexer import StringIndexer
 
 
 def cmd_detect(args):
@@ -112,60 +113,71 @@ def cmd_analyze(args):
         print(f"File not found: {path}")
         return
 
-    fp = FileFingerprint().analyze(str(path))
-    print(f"[1/8] Fingerprint: {fp['magic']} | entropy={fp['entropy']} | {fp['size']}B")
+    raw_data = path.read_bytes()
+    src = raw_data.decode("latin-1", errors="replace")
 
-    src = path.read_bytes().decode("latin-1", errors="replace")
+    fp = FileFingerprint().analyze(str(path))
+    print(f"[1/9] Fingerprint: {fp['magic']} | entropy={fp['entropy']} | {fp['size']}B")
 
     detector = MoonVeilDetector()
     versions = detector.signatures.get("moonveil", {}).get("versions", {})
     det = ScoredDetector(versions).score(src)
-    print(f"[2/8] Detection: {det['best_match']} ({det['confidence']})")
+    print(f"[2/9] Detection: {det['best_match']} ({det['confidence']})")
+
+    ent_map = EntropyMap().analyze(raw_data)
+    print(f"[3/9] Entropy Map: avg={ent_map['average_entropy']} "
+          f"| high_blocks={len(ent_map['high_entropy_blocks'])}")
 
     regions = RegionMapper().map(src)
-    print(f"[3/8] Regions: {regions['summary']}")
+    print(f"[4/9] Regions: {regions['summary']}")
 
-    print(f"[4/8] Priority targets: {len(regions['priority_targets'])}")
-    for t in regions["priority_targets"][:3]:
-        print(f"       offset={t['start']} len={t['length']} ({t['reason']})")
+    idx = StringIndexer().extract(raw_data)
+    print(f"[5/9] String Indexer: ascii={idx['total_ascii_strings']} "
+          f"| base85_candidates={idx['total_base85_candidates']}")
 
     from decoder.encoding_detector import EncodingDetector
     from decoder.base_decoder import BaseDecoder
     enc_detector = EncodingDetector()
     decoder = BaseDecoder()
     decoded_results = []
-    for i, t in enumerate(regions["priority_targets"][:5]):
-        blob = src[t["start"]:t["end"]].encode("latin-1", errors="replace")
-        enc = enc_detector.detect(blob)
-        print(f"[5/8] Blob {i}: encoding={enc['encoding']} "
-              f"(conf={enc['confidence']}, len={enc['length']})")
-        dec = decoder.decode_auto(blob)
+    
+    for i, blob in enumerate(idx.get("base85_blobs", [])[:5]):
+        blob_bytes = raw_data[blob["offset"]:blob["offset"] + blob["length"]]
+        enc = enc_detector.detect(blob_bytes)
+        dec = decoder.decode_auto(blob_bytes)
+        
         decoded_results.append({
             "blob_index": i,
-            "offset": t["start"],
-            "length": t["length"],
-            "encoding": enc,
+            "offset": blob["offset"],
+            "length": blob["length"],
+            "encoding": enc["encoding"],
+            "confidence": enc["confidence"],
             "decoded_size": len(dec["decoded"]) if dec["decoded"] else 0,
             "decoded_magic": (dec["decoded"][:8].hex()
                               if dec["decoded"] else None),
-            "error": dec["error"],
             "preview": (dec["decoded"][:120].decode("latin-1", errors="replace")
                         if dec["decoded"] else None),
         })
-
-    print(f"[6/8] Decoded blobs: {len([r for r in decoded_results if r['decoded_size']])}")
+        
+    print(f"[6/9] Base85 Decodes tested: {len(decoded_results)}")
 
     kb = KnowledgeBase()
     kb.add_sample(fp, det, regions)
-    print(f"[7/8] Knowledge base updated")
+    print(f"[7/9] Knowledge base updated")
 
-    ReportGenerator().save_json("analyze", {
+    report = {
         "fingerprint": fp,
         "detection": det,
+        "entropy_map": ent_map,
         "regions": regions,
-        "decoded": decoded_results,
-    })
-    print(f"[8/8] Report saved")
+        "string_index": idx,
+        "decoded_results": decoded_results,
+    }
+    
+    saved = ReportGenerator().save_json("analyze", report)
+    print(f"[8/9] Report saved: {saved}")
+    
+    print(f"[9/9] Done.")
 
 
 def cmd_vm(args):
@@ -226,4 +238,5 @@ def main():
 
 
 if __name__ == "__main__":
+    main()__":
     main()
