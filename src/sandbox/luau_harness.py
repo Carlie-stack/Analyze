@@ -3,12 +3,26 @@ import tempfile
 import os
 from pathlib import Path
 
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
 
 class LuauHarness:
-    def __init__(self, luau_binary="luau", timeout=10, inject_hook=True):
-        self.luau_binary = luau_binary
-        self.timeout = timeout
-        self.inject_hook = inject_hook
+    def __init__(self):
+        cfg_path = REPO_ROOT / "config" / "settings.yaml"
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+        sb = cfg.get("sandbox", {})
+
+        if not sb.get("enabled", False):
+            raise RuntimeError("Sandbox disabled in settings.yaml — static mode only")
+        if not sb.get("allow_execution", False):
+            raise RuntimeError("Execution disabled in settings.yaml")
+
+        self.luau_binary = sb.get("luau_binary", "luau")
+        self.timeout = sb.get("timeout_seconds", 10)
+        self.inject_hook = sb.get("inject_hook", False)
+        self.synthetic_only = sb.get("synthetic_fixtures_only", True)
         self.hook_path = Path(__file__).parent / "hook_injector.lua"
 
     def _combine(self, script_path: str) -> str:
